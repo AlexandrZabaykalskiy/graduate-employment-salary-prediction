@@ -1,5 +1,5 @@
 # Прогнозирование трудоустройства и заработной платы выпускников
-
+[![Inference tests](https://github.com/AlexandrZabaykalskiy/graduate-employment-salary-prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/AlexandrZabaykalskiy/graduate-employment-salary-prediction/actions/workflows/tests.yml)
 Исследовательский проект магистерской работы по применению машинного обучения к данным мониторинга трудоустройства выпускников системы профессионального образования.
 
 **Магистерский ML-проект · табличные данные · регрессия · интерпретируемость моделей**

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Прогноз зарплаты и занятости</title>
+  <style>
+    :root { --bg: #0f1419; --card: #1a2332; --border: #2d3a4f; --text: #e7ecf3; --muted: #8b9cb3; --accent: #3b82f6; --success: #22c55e; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 2rem 1rem; }
+    .container { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); margin-bottom: 1.5rem; }
+    form { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
+    fieldset { border: none; margin: 0 0 1.25rem; padding: 0; }
+    legend { font-weight: 600; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.75rem; }
+    .grid { display: grid; gap: 0.75rem; }
+    @media (min-width: 520px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.25rem; }
+    input[type="number"], input[type="text"], select {
+      width: 100%; padding: 0.55rem; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--bg); color: var(--text); font-size: 0.95rem;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    select { cursor: pointer; }
+    select option { background: var(--card); color: var(--text); }
+    .select-field { display: flex; flex-direction: column; gap: 0.35rem; }
+    .select-filter::placeholder { color: var(--muted); }
+    button[type="submit"] {
+      width: 100%; margin-top: 0.5rem; padding: 0.75rem; background: var(--accent); color: #fff;
+      border: none; border-radius: 8px; font-weight: 600; cursor: pointer;
+    }
+    #results { margin-top: 1.25rem; display: none; }
+    #results.visible { display: block; }
+    .result-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 0.75rem; }
+    .result-card h3 { margin: 0 0 0.25rem; font-size: 0.85rem; color: var(--muted); }
+    .result-value { font-size: 1.75rem; font-weight: 700; color: var(--success); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .error { color: #f87171; margin-top: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Прогноз зарплаты и занятости</h1>
+    <p class="subtitle">Медианная зарплата (с инфляцией) и доля трудоустроенных выпускников, %.</p>
+
+    <form id="predict-form">
+      <fieldset>
+        <legend>Числовые</legend>
+        <div class="grid grid-2">
+          <div><label>Число выпускников</label><input type="number" name="count_graduate" min="1" step="1" value="41" required></div>
+          <div><label>% совмещения учёбы и работы</label><input type="number" step="0.001" name="percent_combine_work_and_study" min="0" max="100" value="65.854" required></div>
+          <div><label>Средний возраст</label><input type="number" step="0.001" name="average_age" min="0.001" max="120" value="26.098" required></div>
+          <div><label>Год</label><input type="number" name="year" min="1900" max="2100" step="1" value="2024" required></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Категориальные</legend>
+        <div class="grid" id="categorical-fields"></div>
+      </fieldset>
+      <button type="submit" disabled>Получить прогноз</button>
+      <p class="error" id="error" role="alert" hidden></p>
+    </form>
+    <div id="results" aria-live="polite"></div>
+  </div>
+
+  <script>
+    const CAT_FIELDS = ["okato", "gender", "education_level", "specialty_code", "specialty_section", "university"];
+    const CAT_LABELS = {
+      okato: "ОКАТО",
+      gender: "Пол",
+      education_level: "Уровень образования",
+      specialty_code: "Код специальности",
+      specialty_section: "Раздел специальности",
+      university: "ВУЗ",
+    };
+    const SEARCH_THRESHOLD = 50;
+    const MAX_SELECT_OPTIONS = 500;
+    const RESULT_LABELS = { salary: "Зарплата с учётом инфляции", employment: "Доля трудоустроенных выпускников" };
+    const RESULT_ORDER = ["salary", "employment"];
+
+    function formatResult(name, value) {
+      if (name === "employment") {
+        return `${(Number(value) * 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} %`;
+      }
+      return `${Number(value).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽`;
+    }
+
+    function fillSelect(select, values, query = "") {
+      const q = query.trim().toLowerCase();
+      const filtered = q ? values.filter(v => v.toLowerCase().includes(q)) : values;
+      const shown = filtered.slice(0, MAX_SELECT_OPTIONS);
+      const prev = select.value;
+
+      select.innerHTML = "";
+      shown.forEach(val => {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = val;
+        select.appendChild(opt);
+      });
+
+      if (shown.includes(prev)) {
+        select.value = prev;
+      } else if (shown.length) {
+        select.value = shown[0];
+      }
+    }
+
+    function createSelectField(field, config) {
+      const values = config.values || [];
+      const wrap = document.createElement("div");
+      wrap.className = "select-field";
+
+      const label = document.createElement("label");
+      label.textContent = CAT_LABELS[field];
+
+      const select = document.createElement("select");
+      select.name = field;
+      select.required = true;
+
+      wrap.appendChild(label);
+
+      if (values.length > SEARCH_THRESHOLD) {
+        const filter = document.createElement("input");
+        filter.type = "text";
+        filter.className = "select-filter";
+        filter.placeholder = "Поиск в списке…";
+        filter.addEventListener("input", () => fillSelect(select, values, filter.value));
+        wrap.appendChild(filter);
+      }
+
+      wrap.appendChild(select);
+      fillSelect(select, values);
+
+      const defaultVal = config.default || values[0];
+      if (defaultVal && values.includes(defaultVal)) {
+        select.value = defaultVal;
+      }
+
+      return wrap;
+    }
+
+    async function initForm() {
+      const res = await fetch("/api/categorical-options");
+      if (!res.ok) throw new Error(res.statusText);
+      const options = await res.json();
+      const container = document.getElementById("categorical-fields");
+      CAT_FIELDS.forEach(field => {
+        container.appendChild(createSelectField(field, options[field] || { values: [] }));
+      });
+      document.querySelector("button[type=submit]").disabled = false;
+    }
+
+    document.getElementById("predict-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("error");
+      const resultsEl = document.getElementById("results");
+      errEl.hidden = true;
+      resultsEl.classList.remove("visible");
+      resultsEl.innerHTML = "";
+
+      const fd = new FormData(e.target);
+      const body = {
+        numeric: {
+          count_graduate: +fd.get("count_graduate"),
+          percent_combine_work_and_study: +fd.get("percent_combine_work_and_study"),
+          average_age: +fd.get("average_age"),
+          year: +fd.get("year"),
+        },
+        categorical: Object.fromEntries(CAT_FIELDS.map(k => [k, fd.get(k)])),
+      };
+
+      const button = e.target.querySelector("button[type=submit]");
+      button.disabled = true;
+      button.textContent = "Выполняется прогноз…";
+      try {
+        const res = await fetch("/api/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.statusText);
+
+        for (const name of RESULT_ORDER) {
+          const value = data.predictions[name];
+          if (value == null) continue;
+          const card = document.createElement("div");
+          card.className = "result-card";
+          let extra = "";
+          if (name === "salary" && data.salary_base != null) {
+            extra = `<p style="color:var(--muted);font-size:0.85rem;margin:0.5rem 0 0">
+              Без инфляции: ${Number(data.salary_base).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽
+              · индексация по доступным данным с 2025: ${(data.inflation_rate * 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} %
+            </p>`;
+          }
+          card.innerHTML = `<h3>${RESULT_LABELS[name]}</h3><div class="result-value">${formatResult(name, value)}</div>${extra}`;
+          resultsEl.appendChild(card);
+        }
+        resultsEl.classList.add("visible");
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+      } finally {
+        button.disabled = false;
+        button.textContent = "Получить прогноз";
+      }
+    };
+
+    initForm().catch(err => {
+      document.getElementById("error").textContent = "Не удалось загрузить справочники: " + err.message;
+      document.getElementById("error").hidden = false;
+    });
+  </script>
+</body>
+</html>

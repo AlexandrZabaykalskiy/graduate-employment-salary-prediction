@@ -1,0 +1,28 @@
+{
+  "percent_employed": {
+    "n_estimators": 800,
+    "learning_rate": 0.09376538653402938,
+    "max_depth": 8,
+    "num_leaves": 100,
+    "min_child_samples": 60,
+    "subsample": 0.738086069562321,
+    "colsample_bytree": 0.6166293174999803,
+    "reg_alpha": 5.3717606372686065e-08,
+    "reg_lambda": 7.417228953984984e-05,
+    "cat_smooth": 81.28129762311018,
+    "cat_l2": 23.895253706027948
+  },
+  "average_salary_fact_med": {
+    "n_estimators": 1000,
+    "learning_rate": 0.09657790597221966,
+    "max_depth": 8,
+    "num_leaves": 100,
+    "min_child_samples": 90,
+    "subsample": 0.9442418360191539,
+    "colsample_bytree": 0.6005430837672594,
+    "reg_alpha": 0.00017806952246071593,
+    "reg_lambda": 0.9970986512365846,
+    "cat_smooth": 12.8610129736238,
+    "cat_l2": 37.69095771472824
+  }
+}

@@ -1,0 +1,11 @@
+-r requirements.txt
+pyarrow
+scipy
+matplotlib
+seaborn
+plotly
+requests
+tqdm
+optuna
+shap
+jupyterlab
